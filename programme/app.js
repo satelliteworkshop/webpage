@@ -632,6 +632,97 @@ async function expo() {
       'Partner logos unavailable. <a target="_blank" rel="noopener noreferrer" href="../index.html#sponsorlogos">View partners on the workshop website</a>';
   }
 }
+let category = "everything",
+  listDay = "";
+const categories = {
+  everything: ["Everything", (t) => !t.talks || !t.talks.length],
+  sessions: ["All sessions", (t) => !!t.talks],
+  talks: ["All talks", (t) => !t.talks && !t.poster],
+  posters: ["All posters", (t) => t.poster],
+  social: ["Social events", (t) => t.isBreak],
+  side: ["Side events", (t) => /^side event$/i.test(t.eventType)],
+};
+function searchControls(days) {
+  const buttons = Object.entries(categories)
+    .map(
+      ([key, [name]]) =>
+        '<button data-category="' +
+        key +
+        '" aria-pressed="' +
+        (key === category) +
+        '">' +
+        name +
+        "</button>",
+    )
+    .join("");
+  return (
+    '<div class="searchPanel"><label>Search the programme<input type="search" id="query" placeholder="Title, presenter or session" value="' +
+    esc(query) +
+    '"></label>' +
+    select(
+      "topic",
+      "Topic",
+      ["", ...Object.keys(topics)],
+      topic,
+      (x) => x || "All topics",
+    ) +
+    select("listDay", "Day", ["", ...days], listDay, (d) =>
+      d ? dayLabel(d) : "All days",
+    ) +
+    select(
+      "room",
+      "Hall",
+      [
+        "",
+        ...unique([
+          ...order,
+          ...data.sessions.map((s) => s.hall).filter(Boolean),
+        ]),
+      ],
+      room,
+      (x) => (x ? hallName(x) : "All halls"),
+    ) +
+    '<div class="categories" role="group" aria-label="Programme category">' +
+    buttons +
+    "</div></div>"
+  );
+}
+function searchProgramme(sessions, items) {
+  const related = new Map();
+  for (const s of sessions)
+    for (const p of s.posters) {
+      if (!related.has(p.id)) related.set(p.id, []);
+      related.get(p.id).push(s.title);
+    }
+  const term = query.trim().toLowerCase();
+  const hits = [...sessions, ...items]
+    .filter(categories[category][1])
+    .filter((t) => {
+      if ((room && room !== t.hall) || (listDay && listDay !== t.day))
+        return false;
+      const names = [
+        (t.session || t).title,
+        ...(t.poster ? related.get(t.id) || [] : []),
+      ];
+      if (topic && !names.some((name) => topics[topic].test(name)))
+        return false;
+      const fields = [t.title, t.person, t.abstract, ...names];
+      if (term && t.talks)
+        for (const talk of t.talks)
+          fields.push(talk.title, talk.person, talk.abstract);
+      return fields.join(" ").toLowerCase().includes(term);
+    })
+    .sort(compare);
+  out.innerHTML =
+    '<div class="resultCount" role="status">' +
+    hits.length +
+    " result" +
+    (hits.length === 1 ? "" : "s") +
+    "</div>" +
+    (hits
+      .map((t) => (t.talks ? card(t, false, false, true) : row(t)))
+      .join("") || "No matches. Try another category or clear a filter.");
+}
 function render(reset = false) {
   if (!data) return;
   if (display) return screenView();
@@ -639,7 +730,7 @@ function render(reset = false) {
     days = unique(sessions.map((s) => s.day));
   if (!day || !days.includes(day))
     day = days.includes(helsinki().day) ? helsinki().day : days[0];
-  const activeDay = view === 0 || view === 4 ? day : view === 1 ? listDay : "";
+  const activeDay = view === 0 || view === 4 ? day : view === 2 ? listDay : "";
   document.body.dataset.weekday = activeDay
     ? new Date(activeDay + "T12:00Z").getUTCDay()
     : "";
@@ -651,17 +742,16 @@ function render(reset = false) {
   $("nav").innerHTML = [
     "Programme",
     "Overview",
-    "All talks",
-    "Explore",
+    "Search & Explore",
     "EXPO",
     "★ My programme (" + picks.length + ")",
   ]
     .map(
       (v, i) =>
         '<button data-view="' +
-        [0, 4, 1, 2, 5, 3][i] +
+        [0, 4, 2, 5, 3][i] +
         '" aria-pressed="' +
-        (view === [0, 4, 1, 2, 5, 3][i]) +
+        (view === [0, 4, 2, 5, 3][i]) +
         '">' +
         v +
         "</button>",
@@ -671,23 +761,9 @@ function render(reset = false) {
     $("#filters").innerHTML =
       view === 0 || view === 4
         ? dayButtons(days, day)
-        : view === 1
-          ? dayButtons(days, listDay, true) +
-            select("room", "Hall", ["", ...order], room, (x) =>
-              x ? hallName(x) : "All halls",
-            )
-          : view === 2
-            ? '<label>Search<input type="search" id="query" placeholder="Talk, presenter or session" value="' +
-              esc(query) +
-              '"></label>' +
-              select(
-                "topic",
-                "Topic",
-                ["", ...Object.keys(topics)],
-                topic,
-                (x) => x || "All topics",
-              )
-            : "";
+        : view === 2
+          ? searchControls(days)
+          : "";
   if (view === 5) return expo();
   if (view === 0 || view === 4) {
     const today = sessions.filter((s) => s.day === day);
@@ -729,25 +805,9 @@ function render(reset = false) {
         })
         .join("") || "Use ☆ to save talks and sessions on this device.";
   } else {
-    const matches = (t) =>
-      [t.title, t.person, t.abstract, t.session?.title]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()) &&
-      (!topic || topics[topic].test((t.session || t).title));
-    const list = items.filter((t) =>
-      view === 1
-        ? (!room || room === t.hall) && (!listDay || listDay === t.day)
-        : matches(t),
-    );
-    const extra =
-      view === 2 ? sessions.filter((s) => matches(s) && !s.talks.length) : [];
-    out.innerHTML =
-      extra.map((s) => card(s)).join("") + list.map((t) => row(t)).join("") ||
-      "No matches.";
+    searchProgramme(sessions, items);
   }
 }
-let listDay = "";
 function detail() {
   if (!data || display) return;
   if (!location.hash) {
@@ -831,6 +891,14 @@ document.onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
+  if (d.category) {
+    category = d.category;
+    document
+      .querySelectorAll("[data-category]")
+      .forEach((el) => el.setAttribute("aria-pressed", String(el === b)));
+    render();
+    return;
+  }
   if (d.hall) return showPlan(d.hall);
   if (d.step)
     return (
@@ -865,7 +933,7 @@ document.onclick = (e) => {
   }
   if (d.day != null || d.view != null) {
     if (d.day != null) {
-      if (view === 1) listDay = d.day;
+      if (view === 2) listDay = d.day;
       else {
         day = d.day;
         slot = "";
@@ -880,6 +948,7 @@ document.onclick = (e) => {
 $("#filters").oninput = (e) => {
   let { id, value } = e.target;
 
+  if (id === "listDay") listDay = value;
   if (id === "room") room = value;
   if (id === "topic") topic = value;
   if (id === "query") query = value;
