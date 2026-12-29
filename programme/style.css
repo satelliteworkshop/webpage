@@ -1164,3 +1164,33 @@ body[data-weekday]:not([data-weekday=""]) {
     padding: 9px var(--cell-inset);
   }
 }
+.embedded {
+  display: flow-root;
+}
+.embedded header {
+  display: none;
+}
+.embedded main {
+  width: 100%;
+  margin: 0 auto;
+  padding: 10px 4px;
+}
+.embedded .matrix {
+  max-height: calc(var(--host-height, 100vh) * 0.76);
+}
+.embedded .timebar {
+  top: var(--host-top, 0px);
+}
+.embedded dialog {
+  bottom: auto;
+  top: min(
+    calc(var(--host-top, 0px) + var(--host-height, 100vh) / 2),
+    50vh + var(--host-top, 0px)
+  );
+  transform: translateY(-50%);
+  margin: 0 auto;
+  max-height: min(90vh, calc(var(--host-height, 100vh) * 0.9));
+}
+.embedded .mapScroll {
+  max-height: calc(var(--host-height, 100vh) * 0.58);
+}

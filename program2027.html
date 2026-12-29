@@ -172,40 +172,13 @@
 
 
    
-        <div class="tab-links">
-       
-		<p> <h2>Hall Schedule</h2>
-            
-        <a href="javascript:void(0)" onclick="switchTab('147112063')">Overview Schedule</a>
-        <a href="javascript:void(0)" onclick="switchTab('183378699')">All Sessions</a>
-		<a href="https://docs.google.com/spreadsheets/d/e/2PACX-1vRG0J9eihOMwss0yZQtdrMxMq30YyHD1d02Ud3IFnNSw5gZz3FFiZguBH5gpHvHRkxd1Ara12CntWJ9/pubhtml?gid=147112063&single=true" target="_blank">Standalone</a>
-		</p>
-    </div>
-
-
+        
 	
-	 <p align="center">
-    <iframe id="sheetFrame" class="sheet-iframe" frameborder="0" ></iframe>
-	 </p>
-	
-        <script>
-            const baseUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRG0J9eihOMwss0yZQtdrMxMq30YyHD1d02Ud3IFnNSw5gZz3FFiZguBH5gpHvHRkxd1Ara12CntWJ9/pubhtml";
-            const defaultGid = "147112063";
-
-            function switchTab(gid) {
-                const iframe = document.getElementById("sheetFrame");
-                iframe.src = `${baseUrl}?gid=${gid}&single=true&widget=true&headers=false`;
-            }
-
-            // load default after DOM is ready
-            document.addEventListener("DOMContentLoaded", () => {
-                switchTab(defaultGid);
-            });
-        </script>
-	
-   	 
-	 
-	 
+        <p align="center"></p>
+        <iframe src="https://spaceworkshop.fi/programme/?embed=1" title="Winter Satellite Workshop 2027 Programme"
+            style="width: 100%; height: 100dvh; border: 0; display: block;">
+        </iframe>
+        </p>
 	 
     </section>
 	

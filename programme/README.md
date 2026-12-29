@@ -20,3 +20,13 @@ On days without sessions, display mode lists hall links and scheduled sessions. 
 Hall displays use the real Helsinki clock even during preview. The table shows the active or next session. Longer lists cycle through six presentations per page every 15 seconds. The bottom strip reads unique image URLs from both homepage sponsorlogos sections.
 
 Hall displays reload their current URL every 10 minutes, in addition to the five-minute schedule refresh. The highlighted row indicates the scheduled current presentation.
+## Embedding on another website page
+
+Place this line in the page body where the schedule should appear. Use a normal script tag, without async or defer.
+
+```html
+<script src="https://spaceworkshop.fi/programme/embed.js"></script>
+```
+
+The script inserts a responsive iframe and keeps its height in sync. For local testing from the website root use /programme/embed.js. A plain iframe can also use /programme/?embed=1 with a height you set yourself. The programme header is hidden in either case. Session navigation stays inside the frame and PDFs, partner links and full-size maps open in a new tab. Cross-site embeds may have separate browser storage for favourites.
+Embedded mode starts in Overview. For a wrapper on this website use src="/programme/?embed=1" so localhost loads the local app and production loads the published one. Standalone mode starts in Programme.

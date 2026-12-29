@@ -4,6 +4,35 @@ const $ = (s) => document.querySelector(s),
 const params = new URLSearchParams(location.search),
   display = params.get("view") === "display";
 if (display) document.body.className = "display";
+const embedded = !display && params.get("embed") === "1";
+if (embedded) {
+  document.querySelector("header").remove();
+  document.body.classList.add("embedded");
+  if (window.parent !== window) {
+    let host;
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent || event.data?.type !== "wsw:viewport")
+        return;
+      const { top, height } = event.data;
+      if (!Number.isFinite(top) || !Number.isFinite(height) || height <= 0)
+        return;
+      if (!host) {
+        host = event.origin === "null" ? "*" : event.origin;
+        new ResizeObserver(() => {
+          window.parent.postMessage(
+            {
+              type: "wsw:height",
+              height: document.body.getBoundingClientRect().height,
+            },
+            host,
+          );
+        }).observe(document.body);
+      }
+      document.body.style.setProperty("--host-top", Math.max(0, top) + "px");
+      document.body.style.setProperty("--host-height", height + "px");
+    });
+  }
+}
 const esc = (v) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -59,7 +88,7 @@ function write(key, v) {
 }
 let saved = new Set(read("saved") || []),
   data,
-  view = 0,
+  view = embedded ? 4 : 0,
   day = "",
   slot = "",
   room = "",
@@ -600,7 +629,7 @@ async function expo() {
   } catch (error) {
     console.warn(error);
     panel.innerHTML =
-      'Partner logos unavailable. <a href="../index.html#sponsorlogos">View partners on the workshop website</a>';
+      'Partner logos unavailable. <a target="_blank" rel="noopener noreferrer" href="../index.html#sponsorlogos">View partners on the workshop website</a>';
   }
 }
 function render(reset = false) {

@@ -6,8 +6,15 @@
   />
   <title>Programme · Winter Satellite Workshop 2027</title>
   <link rel="stylesheet" href="style.css" /><link rel="icon" href="data:," />
+  <body>
+  <script>
+    // Hide the app header before the first paint, even while scripts load.
+    const options = new URLSearchParams(location.search);
+    if (options.get("embed") === "1" && options.get("view") !== "display")
+      document.body.classList.add("embedded");
+  </script>
   <header>
-    <img class="brand" src="https://spaceworkshop.fi/assets/imgs/logo-light.png" alt="Winter Satellite Workshop" />
+    <a href="https://spaceworkshop.fi/" aria-label="Winter Satellite Workshop homepage"><img class="brand" src="https://spaceworkshop.fi/assets/imgs/logo-light.png" alt="Winter Satellite Workshop" /></a>
     <div>19–21 January 2027<br />Helsinki time</div>
   </header>
   <main>
@@ -26,4 +33,5 @@
   </dialog>
   <script src="model.js"></script>
   <script src="app.js"></script>
+  </body>
 </html>
