@@ -1026,11 +1026,11 @@ body[data-weekday]:not([data-weekday=""]) {
 }
 .hallSchedule th,
 .hallSchedule td {
-  padding: 1.15vh 1vw;
+  padding: 1.15vh var(--cell-inset);
   border-bottom: 1px solid #d5deef;
 }
 .hallSchedule th:first-child {
-  width: 15%;
+  width: var(--start-width);
 }
 .hallSchedule th:last-child {
   width: 23%;
@@ -1049,12 +1049,30 @@ body[data-weekday]:not([data-weekday=""]) {
 .onAir td:first-child {
   box-shadow: inset 5px 0 #008463;
 }
+.display main {
+  --start-width: 15%;
+  --cell-inset: 1vw;
+}
 .upcoming {
-  display: flex;
-  gap: 2vw;
-  margin-top: 1.3vh;
+  margin-top: 1.5vh;
   font-size: 0.88em;
   color: #3a5074;
+}
+.upcoming h2 {
+  font-size: 0.9em;
+  margin: 0 0 0.4vh var(--cell-inset);
+}
+.upcoming div {
+  display: grid;
+  grid-template-columns: var(--start-width) 1fr;
+  padding-block: 0.25vh;
+}
+.upcoming div > * {
+  padding-inline: var(--cell-inset);
+}
+.upcoming time {
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
 }
 .display small,
 .display footer {
@@ -1134,14 +1152,15 @@ body[data-weekday]:not([data-weekday=""]) {
   .hallSchedule {
     font-size: 14px;
   }
-  .hallSchedule th:first-child {
-    width: 19%;
+  .display main {
+    --start-width: 19%;
+    --cell-inset: 5px;
   }
   .hallSchedule th:last-child {
     width: 26%;
   }
   .hallSchedule td,
   .hallSchedule th {
-    padding: 9px 5px;
+    padding: 9px var(--cell-inset);
   }
 }

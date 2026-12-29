@@ -997,6 +997,23 @@ function scheduleTable(session, current, active, page) {
   );
 }
 
+function upcomingSessions(sessions) {
+  if (!sessions.length) return "";
+  return (
+    '<section class="upcoming"><h2>Next sessions</h2>' +
+    sessions
+      .map(
+        (s) =>
+          "<div><time>" +
+          time(s.start) +
+          "</time><span>" +
+          esc(s.title) +
+          "</span></div>",
+      )
+      .join("") +
+    "</section>"
+  );
+}
 let lastScreen = "";
 function screenView() {
   const h = params.get("hall") || "";
@@ -1048,18 +1065,7 @@ function screenView() {
     esc(shown?.title || state) +
     "</h1>" +
     (shown ? scheduleTable(shown, current, active, page) : "") +
-    next
-      .filter((s) => s !== shown)
-      .slice(0, 2)
-      .map(
-        (s) =>
-          '<div class="upcoming"><b>' +
-          time(s.start) +
-          "</b>" +
-          esc(s.title) +
-          "</div>",
-      )
-      .join("") +
+    upcomingSessions(next.filter((s) => s !== shown).slice(0, 2)) +
     (!preview && (!today.length || !order.includes(h))
       ? hallDirectory(h, sessions)
       : "");
