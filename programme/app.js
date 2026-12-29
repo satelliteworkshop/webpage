@@ -1,0 +1,935 @@
+const $ = (s) => document.querySelector(s),
+  out = $("#results"),
+  modal = $("dialog");
+const params = new URLSearchParams(location.search),
+  display = params.get("view") === "display";
+if (display) document.body.className = "display";
+const esc = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const dayLabel = (d) =>
+  d
+    ? new Date(d + "T12:00Z").toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        timeZone: "Europe/Helsinki",
+      })
+    : "Date TBC";
+const range = (t) => time(t.start) + (t.end != null ? "–" + time(t.end) : "");
+const hallName = (h) =>
+  order.includes(h)
+    ? h === "EXPO" || h === "POP"
+      ? halls[h]
+      : "Hall " + h
+    : h || "Hall TBC";
+const hall = (h) =>
+  h
+    ? '<button class="hall" data-hall="' +
+      esc(h) +
+      '">⌖ ' +
+      esc(hallName(h)) +
+      "</button>"
+    : "Hall TBC";
+const topics = {
+  "Earth observation":
+    /\bEO\b|SAR |GeoAI|Copernicus|climate|carbon|monitoring/i,
+  Education: /student|edu|talent|curriculum/i,
+  "Space science":
+    /solar|magneto|lunar|planet|stellar|science|ionosphere|weather/i,
+  "Security & policy": /defen|security|military|policy|resilien|regulation/i,
+  Navigation: /GNSS|PNT/,
+};
+function read(key) {
+  try {
+    return JSON.parse(localStorage.getItem("wsw27." + key));
+  } catch {
+    return null;
+  }
+}
+function write(key, v) {
+  try {
+    localStorage.setItem("wsw27." + key, JSON.stringify(v));
+  } catch {
+    $("#status").textContent = "Local storage unavailable";
+  }
+}
+let saved = new Set(read("saved") || []),
+  data,
+  view = 0,
+  day = "",
+  slot = "",
+  room = "",
+  topic = "",
+  query = "",
+  busy = false;
+const star = (t) =>
+  '<button class="star" data-save="' +
+  esc(t.key) +
+  '" aria-label="Save ' +
+  esc(t.title) +
+  '" aria-pressed="' +
+  saved.has(t.key) +
+  '">' +
+  (saved.has(t.key) ? "★" : "☆") +
+  "</button>";
+const link = (t) =>
+  '<a href="#' + encodeURIComponent(t.key) + '">' + esc(t.title) + "</a>";
+const pdf = (t) =>
+  t.pdf
+    ? '<a class="pdf" target="_blank" rel="noopener noreferrer" href="' +
+      esc(t.pdf) +
+      '">PDF ↗</a>'
+    : "";
+const unique = (a) => [...new Set(a)];
+function row(t, compact = false, conflict = false) {
+  return (
+    '<article><div class="when">' +
+    (compact ? "" : dayLabel(t.day) + "<br>") +
+    time(t.start) +
+    "</div><div>" +
+    link(t) +
+    " " +
+    pdf(t) +
+    "<small>" +
+    esc(t.person || "Presenter TBC") +
+    "</small>" +
+    (compact
+      ? ""
+      : "<small>" + hall(t.hall) + " · " + link(t.session) + "</small>") +
+    (conflict ? "<mark>Overlap</mark>" : "") +
+    "</div>" +
+    star(t) +
+    "</article>"
+  );
+}
+function card(s, conflict = false, expanded = true) {
+  return (
+    '<section class="card"><div class="cap">' +
+    star(s) +
+    (s.isBreak && !s.hall ? esc(s.eventType) : hall(s.hall)) +
+    " · " +
+    (view === 3 ? dayLabel(s.day) + " " : "") +
+    range(s) +
+    "<h3>" +
+    link(s) +
+    "</h3>" +
+    (conflict ? "<mark>Overlap</mark>" : "") +
+    "</div>" +
+    (expanded ? s.talks.map((t) => row(t, true)).join("") : "") +
+    (expanded && s.posters.length
+      ? "<details><summary>Related posters (" +
+        s.posters.length +
+        ")</summary>" +
+        s.posters.map((t) => row(t)).join("") +
+        "</details>"
+      : "") +
+    "</section>"
+  );
+}
+function select(id, label, values, current, format = (x) => x) {
+  return (
+    "<label>" +
+    label +
+    '<select id="' +
+    id +
+    '">' +
+    values
+      .map(
+        (x) =>
+          '<option value="' +
+          esc(x) +
+          '" ' +
+          (current === x ? "selected" : "") +
+          ">" +
+          esc(format(x)) +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
+function dayButtons(days, current, all = false) {
+  return (
+    '<div class="days" role="group" aria-label="Conference day">' +
+    (all ? ["", ...days] : days)
+      .map(
+        (d) =>
+          '<button data-day="' +
+          d +
+          '" aria-pressed="' +
+          (current === d) +
+          '">' +
+          (d ? dayLabel(d) : "All days") +
+          "</button>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function compactSession(s) {
+  return (
+    '<div class="compact">' +
+    (s.isBreak && !s.hall ? esc(s.eventType) : hall(s.hall)) +
+    link(s) +
+    star(s) +
+    "</div>"
+  );
+}
+// Group for browsing only. The session objects retain their precise intervals.
+function programmeRows(today) {
+  const rows = [];
+  const add = (s, social = false) => {
+    const row = { start: s.start, end: s.end, social, items: [s] };
+    rows.push(row);
+    return row;
+  };
+  function join(row, s) {
+    row.items.push(s);
+    row.start = Math.min(row.start, s.start);
+    row.end = Math.max(row.end || 0, s.end || 0) || null;
+  }
+  const timed = today.filter((s) => s.start != null);
+  const lunch = (s) => /lunch/i.test(s.title);
+  for (const s of timed.filter((s) => s.isBreak || lunch(s))) {
+    const row = rows.find(
+      (r) =>
+        r.social &&
+        lunch(r.items[0]) === lunch(s) &&
+        (s.start < r.end || s.start - r.start <= 15),
+    );
+    if (row) join(row, s);
+    else add(s, true);
+  }
+  for (const row of rows) row.breakEnd = row.end;
+  const regular = [];
+  for (const s of timed.filter((s) => !s.isBreak && !lunch(s))) {
+    const during = rows.find(
+      (r) =>
+        s.start >= r.start &&
+        s.start < r.breakEnd &&
+        ((s.end != null && s.end <= r.breakEnd) ||
+          s.hall === "POP" ||
+          /side event|pop.up/i.test(s.eventType)),
+    );
+    if (during) join(during, s);
+    else regular.push(s);
+  }
+  // Start with the busiest times so staggered starts on either side stay together.
+  const starts = unique(regular.map((s) => s.start));
+  const count = (t) => regular.filter((s) => s.start === t).length;
+  const anchors = [];
+  for (const t of starts.sort((a, b) => count(b) - count(a)))
+    if (!anchors.some((a) => Math.abs(a - t) <= 15)) anchors.push(t);
+  const groups = new Map();
+  for (const s of regular) {
+    const nearest = anchors.reduce((a, b) =>
+      Math.abs(a - s.start) <= Math.abs(b - s.start) ? a : b,
+    );
+    if (groups.has(nearest)) join(groups.get(nearest), s);
+    else groups.set(nearest, add(s));
+  }
+  // A standalone pop-up can start midway through an existing hall block.
+  for (const row of groups.values()) {
+    if (!row.items.every((s) => s.hall === "POP")) continue;
+    const host = [...groups.values()]
+      .filter((r) =>
+        r.items.some(
+          (s) => s.hall !== "POP" && s.start <= row.start && row.start < s.end,
+        ),
+      )
+      .at(-1);
+    if (host) {
+      row.items.forEach((s) => join(host, s));
+      rows.splice(rows.indexOf(row), 1);
+    }
+  }
+  const pending = today.filter((s) => s.start == null);
+  if (pending.length) rows.push({ start: null, end: null, items: pending });
+  rows.sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
+  for (const row of rows) {
+    if (!row.social)
+      row.items.sort((a, b) => order.indexOf(a.hall) - order.indexOf(b.hall));
+    row.label = time(row.start);
+    row.key = row.label + (row.social ? "-social" : "");
+    row.kind = row.social
+      ? row.items.some(lunch)
+        ? "Lunch"
+        : "Social & breaks"
+      : "";
+  }
+  return rows;
+}
+function programme(today) {
+  const now = helsinki(),
+    rows = programmeRows(today),
+    times = rows.map((r) => r.key);
+  if (slot !== null && !times.includes(slot)) {
+    const current =
+      day === now.day &&
+      rows
+        .filter((r) =>
+          r.items.some(
+            (s) =>
+              s.start != null && s.start <= now.minute && s.end > now.minute,
+          ),
+        )
+        .at(-1);
+    const next =
+      day === now.day &&
+      rows.find((r) => r.start != null && r.start > now.minute);
+    slot = (current || next || rows[0]).key;
+  }
+  const offsets = new Map(
+    [...out.querySelectorAll(".track")].map((el) => [
+      el.dataset.row,
+      el.scrollLeft,
+    ]),
+  );
+  const date = new Date(day + "T12:00Z");
+  const weekday = date.toLocaleDateString("en-GB", {
+    weekday: "long",
+    timeZone: "Europe/Helsinki",
+  });
+  const calendar = date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "Europe/Helsinki",
+  });
+  const barOffset = $(".slots")?.scrollLeft || 0;
+  const bar =
+    '<div class="timebar"><strong>' +
+    dayLabel(day) +
+    '</strong><div class="slots" role="group" aria-label="Session start time">' +
+    times
+      .map(
+        (t, i) =>
+          '<button data-time="' +
+          t +
+          '" aria-controls="group' +
+          i +
+          '" aria-pressed="' +
+          (slot === t) +
+          '">' +
+          rows[i].label +
+          (rows[i].social ? " · " + rows[i].kind : "") +
+          "</button>",
+      )
+      .join("") +
+    "</div></div>";
+  out.innerHTML =
+    bar +
+    times
+      .map((t, i) => {
+        const { items: group, end, label, kind } = rows[i],
+          open = t === slot;
+        return (
+          '<section class="block"><div class="browse"><button class="toggle" data-slot="' +
+          t +
+          '" aria-expanded="' +
+          open +
+          '" aria-controls="group' +
+          i +
+          '">' +
+          (open ? "▾ " : "▸ ") +
+          weekday +
+          " " +
+          label +
+          (end ? "–" + time(end) : "") +
+          " <span>" +
+          calendar +
+          " · " +
+          (kind ||
+            group.length + " session" + (group.length === 1 ? "" : "s")) +
+          "</span></button>" +
+          (group.length > 1 ? arrows() : "") +
+          '</div><div id="group' +
+          i +
+          '" class="track ' +
+          (open ? "expanded" : "closed") +
+          '" data-row="' +
+          day +
+          "-" +
+          t +
+          '" tabindex="0" role="region" aria-label="Programme block at ' +
+          label +
+          '">' +
+          group.map((s) => card(s, false, open)).join("") +
+          "</div></section>"
+        );
+      })
+      .join("");
+  for (const track of out.querySelectorAll(".track"))
+    track.scrollLeft = offsets.get(track.dataset.row) || 0;
+  const barEl = $(".slots"),
+    active = barEl.querySelector("[aria-pressed=true]");
+  barEl.scrollLeft = barOffset;
+  if (
+    active &&
+    (active.offsetLeft < barEl.scrollLeft ||
+      active.offsetLeft + active.offsetWidth >
+        barEl.scrollLeft + barEl.clientWidth)
+  )
+    barEl.scrollLeft =
+      active.offsetLeft - (barEl.clientWidth - active.offsetWidth) / 2;
+}
+function arrows() {
+  return '<button aria-label="Previous hall" data-step="-1">←</button><button aria-label="Next hall" data-step="1">→</button>';
+}
+function conflicts(today) {
+  return today.flatMap((a, i) =>
+    today
+      .slice(i + 1)
+      .filter((b) => a.hall && a.hall === b.hall && overlap(a, b))
+      .map((b) => ({
+        a,
+        b,
+        start: Math.max(a.start, b.start),
+        end: Math.min(a.end, b.end),
+      })),
+  );
+}
+function overview(today, clashes) {
+  const old = $(".matrix"),
+    x = old?.scrollLeft || 0,
+    y = old?.scrollTop || 0;
+  const timed = today.filter((s) => s.start != null && s.end > s.start);
+  const pending = today.filter((s) => !timed.includes(s));
+  const rooms = unique([...order, ...today.map((s) => s.hall)]).filter((h) =>
+    today.some((s) => !s.isBreak && s.hall === h),
+  );
+  const first = Math.floor(Math.min(...timed.map((s) => s.start)) / 30) * 30;
+  const last = Math.ceil(Math.max(...timed.map((s) => s.end)) / 30) * 30;
+  const scale = 1.2; // pixels per scheduled minute
+  let axis = "";
+  for (let m = first; m < last; m += 30)
+    axis += '<div class="tick">' + time(m) + "</div>";
+  const bands = timed
+    .filter((s) => s.isBreak)
+    .map(
+      (s, i, all) =>
+        '<div class="breakBand" style="top:' +
+        ((s.start - first) * scale + 46) +
+        "px;height:" +
+        (s.end - s.start) * scale +
+        'px"><div style="transform:translateY(' +
+        (all.filter((a) => a.start < s.end && a.end > s.start).indexOf(s) -
+          (all.filter((a) => a.start < s.end && a.end > s.start).length - 1) /
+            2) *
+          32 +
+        'px)">' +
+        link(s) +
+        " <span>" +
+        range(s) +
+        "</span>" +
+        star(s) +
+        "</div></div>",
+    )
+    .join("");
+  const columns = rooms
+    .map((h, i) => {
+      const cells = timed.filter((s) => !s.isBreak && s.hall === h);
+      const stripes = clashes
+        .filter((c) => c.a.hall === h)
+        .map(
+          (c) =>
+            '<div class="stripe" style="top:' +
+            ((c.start - first) * scale + 46) +
+            "px;height:" +
+            (c.end - c.start) * scale +
+            'px"></div>',
+        )
+        .join("");
+      return (
+        '<div class="lane"><div class="roomHead">' +
+        hall(h) +
+        "</div>" +
+        cells
+          .map(
+            (s) =>
+              '<div class="event tint' +
+              (i % 4) +
+              (s.end - s.start <= 25 ? " brief" : "") +
+              (clashes.some((c) => c.a === s || c.b === s)
+                ? " collision"
+                : "") +
+              '" style="top:' +
+              ((s.start - first) * scale + 46) +
+              "px;height:" +
+              ((s.end - s.start) * scale - 2) +
+              'px">' +
+              star(s) +
+              '<a href="#' +
+              encodeURIComponent(s.key) +
+              '"><small>' +
+              range(s) +
+              "</small>" +
+              esc(s.title) +
+              "</a></div>",
+          )
+          .join("") +
+        stripes +
+        "</div>"
+      );
+    })
+    .join("");
+  out.innerHTML =
+    (timed.length
+      ? '<div class="browse"><strong>' +
+        today.length +
+        " sessions · Helsinki time</strong>" +
+        (rooms.length > 1 ? arrows() : "") +
+        '</div><div class="matrix" tabindex="0" role="region" aria-label="Sessions by hall and time"><div class="timeline" style="--half-hour:' +
+        scale * 30 +
+        'px"><div class="axis"><div class="roomHead">Time</div>' +
+        axis +
+        "</div>" +
+        bands +
+        columns +
+        '<div id="now" hidden data-first="' +
+        first +
+        '" data-last="' +
+        last +
+        '" data-scale="' +
+        scale +
+        '"></div></div></div>'
+      : "") +
+    (pending.length
+      ? "<h3>Timing to be confirmed</h3>" +
+        pending
+          .map((s) => "<div>" + range(s) + compactSession(s) + "</div>")
+          .join("")
+      : "");
+  if ($(".matrix")) {
+    $(".matrix").scrollTo(x, y);
+    updateLine();
+  }
+}
+function updateLine() {
+  const line = $("#now");
+  if (!line) return;
+  const now = helsinki(),
+    { first, last, scale } = line.dataset;
+  line.hidden = day !== now.day || now.minute < first || now.minute >= last;
+  line.style.top = 46 + (now.minute - first) * scale + "px";
+}
+setInterval(updateLine, 15000);
+// Only extract the marked sponsor section. The organisers reuse its HTML ID.
+async function expo() {
+  if (out.querySelector(".expo")) return;
+  const panel = document.createElement("section");
+  panel.className = "expo";
+  panel.textContent = "Loading partners…";
+  out.replaceChildren(panel);
+  try {
+    const response = await fetch("../index.html", {
+      cache: "no-cache",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw Error(response.status);
+    const source = await response.text();
+    const section = source.match(
+      /<!--\s*SPONSOR section start\s*-->([\s\S]*?)<!--\s*SPONSOR section end\s*-->/i,
+    );
+    if (!section) throw Error("Sponsor section missing");
+    const template = document.createElement("template");
+    template.innerHTML = section[1];
+    const groups = document.createDocumentFragment();
+    for (const row of template.content.querySelectorAll("#expologos > .row")) {
+      const group = document.createElement("section");
+      const title = document.createElement("h2");
+      title.textContent =
+        row.querySelector("span")?.textContent.trim().replace(/:$/, "") ||
+        "Partners";
+      group.append(title);
+      for (const logo of row.querySelectorAll("img[src]")) {
+        const src = new URL(logo.getAttribute("src"), response.url);
+        if (!/^https?:$/.test(src.protocol)) continue;
+        const href = logo.closest("a")?.getAttribute("href");
+        const url = href ? new URL(href, response.url) : null;
+        const linked = url && /^https?:$/.test(url.protocol);
+        const box = document.createElement(linked ? "a" : "span");
+        if (linked) {
+          box.href = url.href;
+          box.target = "_blank";
+          box.rel = "noopener noreferrer";
+        }
+        const img = new Image();
+        img.alt =
+          logo.alt && logo.alt !== "..."
+            ? logo.alt
+            : linked
+              ? url.hostname.replace(/^www\./, "")
+              : src.pathname.split("/").pop().split(".")[0];
+        img.src = src.href;
+        box.append(img);
+        group.append(box);
+      }
+      if (group.childElementCount > 1) groups.append(group);
+    }
+    if (!groups.childElementCount) throw Error("No partners found");
+    panel.replaceChildren(groups);
+  } catch (error) {
+    console.warn(error);
+    panel.innerHTML =
+      'Partner logos unavailable. <a href="../index.html#sponsorlogos">View partners on the workshop website</a>';
+  }
+}
+function render(reset = false) {
+  if (!data) return;
+  if (display) return screenView();
+  const { sessions, items } = data,
+    days = unique(sessions.map((s) => s.day));
+  if (!day || !days.includes(day))
+    day = days.includes(helsinki().day) ? helsinki().day : days[0];
+  const activeDay = view === 0 || view === 4 ? day : view === 1 ? listDay : "";
+  document.body.dataset.weekday = activeDay
+    ? new Date(activeDay + "T12:00Z").getUTCDay()
+    : "";
+  const selected = sessions.filter((s) => saved.has(s.key));
+  const picks = [
+    ...selected,
+    ...items.filter((t) => saved.has(t.key) && !selected.includes(t.session)),
+  ].sort(compare);
+  $("nav").innerHTML = [
+    "Programme",
+    "Overview",
+    "All talks",
+    "Explore",
+    "EXPO",
+    "★ My programme (" + picks.length + ")",
+  ]
+    .map(
+      (v, i) =>
+        '<button data-view="' +
+        [0, 4, 1, 2, 5, 3][i] +
+        '" aria-pressed="' +
+        (view === [0, 4, 1, 2, 5, 3][i]) +
+        '">' +
+        v +
+        "</button>",
+    )
+    .join("");
+  if (reset)
+    $("#filters").innerHTML =
+      view === 0 || view === 4
+        ? dayButtons(days, day)
+        : view === 1
+          ? dayButtons(days, listDay, true) +
+            select("room", "Hall", ["", ...order], room, (x) =>
+              x ? hallName(x) : "All halls",
+            )
+          : view === 2
+            ? '<label>Search<input type="search" id="query" placeholder="Talk, presenter or session" value="' +
+              esc(query) +
+              '"></label>' +
+              select(
+                "topic",
+                "Topic",
+                ["", ...Object.keys(topics)],
+                topic,
+                (x) => x || "All topics",
+              )
+            : "";
+  if (view === 5) return expo();
+  if (view === 0 || view === 4) {
+    const today = sessions.filter((s) => s.day === day);
+    const clashes = conflicts(today);
+    if (view === 0) programme(today);
+    else overview(today, clashes);
+    out.insertAdjacentHTML(
+      "afterbegin",
+      clashes
+        .map(
+          ({ a, b, start, end }) =>
+            '<div class="warning"><strong>Double booking · ' +
+            range({ start, end }) +
+            "</strong> " +
+            hall(a.hall) +
+            "<div>" +
+            range(a) +
+            " · " +
+            link(a) +
+            "</div><div>" +
+            range(b) +
+            " · " +
+            link(b) +
+            "</div></div>",
+        )
+        .join(""),
+    );
+  } else if (view === 3) {
+    out.innerHTML =
+      picks
+        .map((t) => {
+          const clash = picks.some(
+            (x) =>
+              x !== t &&
+              overlap(x, t) &&
+              !(t.poster && x.poster && t.session === x.session),
+          );
+          return t.talks ? card(t, clash) : row(t, false, clash);
+        })
+        .join("") || "Use ☆ to save talks and sessions on this device.";
+  } else {
+    const matches = (t) =>
+      [t.title, t.person, t.abstract, t.session?.title]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()) &&
+      (!topic || topics[topic].test((t.session || t).title));
+    const list = items.filter((t) =>
+      view === 1
+        ? (!room || room === t.hall) && (!listDay || listDay === t.day)
+        : matches(t),
+    );
+    const extra =
+      view === 2 ? sessions.filter((s) => matches(s) && !s.talks.length) : [];
+    out.innerHTML =
+      extra.map((s) => card(s)).join("") + list.map((t) => row(t)).join("") ||
+      "No matches.";
+  }
+}
+let listDay = "";
+function detail() {
+  if (!data || display) return;
+  if (!location.hash) {
+    modal.close();
+    return;
+  }
+  const key = location.hash.slice(1),
+    found = [...data.sessions, ...data.items].filter(
+      (t) => encodeURIComponent(t.key) === key,
+    );
+  $("#detail").innerHTML =
+    '<h2 id="heading">Programme details</h2>' +
+    (found
+      .map((t) =>
+        t.talks
+          ? dayLabel(t.day) + card(t)
+          : row(t) +
+            "<p>" +
+            range(t) +
+            " · Save session " +
+            star(t.session) +
+            "</p>" +
+            (t.abstract
+              ? "<details><summary>Abstract</summary>" +
+                esc(t.abstract) +
+                "</details>"
+              : ""),
+      )
+      .join("") || "Item unavailable");
+  modal.showModal();
+}
+window.onhashchange = detail;
+modal.onclose = () => {
+  if (location.hash)
+    history.replaceState(null, "", location.pathname + location.search);
+};
+document.onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.hall) {
+    const p = Object.hasOwn(plans, d.hall) && plans[d.hall];
+    $("#detail").innerHTML =
+      '<h2 id="heading">' +
+      esc(hallName(d.hall)) +
+      "</h2>Messukeskus · " +
+      (p
+        ? "Floor " +
+          esc(p.floor) +
+          '<div class="map"><img alt="Floor plan" src="' +
+          esc(p.image) +
+          '"><b style="left:' +
+          p.x +
+          "%;top:" +
+          p.y +
+          '%">' +
+          esc(d.hall) +
+          "</b></div>"
+        : "Floor and room map unavailable. A verified venue plan is needed.");
+    modal.showModal();
+    return;
+  }
+  if (d.step)
+    return (
+      b.closest(".block")?.querySelector(".track") || $(".matrix")
+    ).scrollBy({
+      left:
+        Number(d.step) *
+        ($(".matrix")
+          ? $(".lane").offsetWidth
+          : $(".track .card").offsetWidth + 12),
+      behavior: "smooth",
+    });
+  if (d.save) {
+    saved.has(d.save) ? saved.delete(d.save) : saved.add(d.save);
+    write("saved", [...saved]);
+    const scope = b.closest("dialog") || out,
+      pos = [...scope.querySelectorAll("[data-save]")].indexOf(b);
+    render();
+    if (modal.open) detail();
+    scope.querySelectorAll("[data-save]")[pos]?.focus({ preventScroll: true });
+  }
+  if (d.time || d.slot) {
+    const t = d.time || d.slot;
+    slot = d.time || (slot === t ? null : t);
+    render();
+    const target = document.querySelector('[data-slot="' + t + '"]');
+    const focus = d.time
+      ? document.querySelector('[data-time="' + t + '"]')
+      : target;
+    focus.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }
+  if (d.day != null || d.view != null) {
+    if (d.day != null) {
+      if (view === 1) listDay = d.day;
+      else {
+        day = d.day;
+        slot = "";
+      }
+    } else view = Number(d.view);
+    render(true);
+    $(
+      d.day != null ? ".days [aria-pressed=true]" : "nav [aria-pressed=true]",
+    ).focus({ preventScroll: true });
+  }
+};
+$("#filters").oninput = (e) => {
+  let { id, value } = e.target;
+
+  if (id === "room") room = value;
+  if (id === "topic") topic = value;
+  if (id === "query") query = value;
+  render();
+};
+function screenView() {
+  const h = params.get("hall"),
+    { day, minute } = helsinki();
+  const today = data.sessions.filter(
+    (s) => !s.isBreak && s.hall === h && s.day === day && s.start != null,
+  );
+  const active = (t) => t.start != null && t.start <= minute && minute < t.end;
+  const current = today.find(active),
+    next = today.filter((s) => s.start > minute);
+  const talks = today
+    .flatMap((s) => s.talks)
+    .filter((t) => t.start != null)
+    .sort(compare);
+  const now = talks.filter(active),
+    later = talks.find((t) => t.start > minute);
+  const state = !order.includes(h)
+    ? "Unknown hall"
+    : !today.length
+      ? "No sessions today"
+      : !next.length
+        ? "End of day"
+        : minute < today[0].start
+          ? "Before opening"
+          : "Break";
+  out.innerHTML =
+    '<div class="clock">' +
+    hall(h) +
+    " · " +
+    dayLabel(day) +
+    " · " +
+    time(minute) +
+    " Helsinki</div><h2>" +
+    esc(current?.title || state) +
+    "</h2>" +
+    (now.length === 1
+      ? "<h1>" +
+        esc(now[0].title) +
+        "</h1>" +
+        esc(now[0].person) +
+        " · Ends " +
+        time(now[0].end)
+      : now.length
+        ? now.length + " concurrent presentations"
+        : current
+          ? "No scheduled talk at this time"
+          : "") +
+    (later
+      ? "<p>Next · " +
+        time(later.start) +
+        " " +
+        esc(later.title) +
+        " — " +
+        esc(later.person) +
+        "</p>"
+      : "") +
+    next
+      .slice(0, 3)
+      .map((s) => "<div>" + range(s) + " · " + esc(s.title) + "</div>")
+      .join("") +
+    "<small>Scheduled times · Live delays are not tracked</small>";
+}
+let last;
+function show(model, stamp, stale) {
+  data = model;
+  last = stamp;
+  $("#status").textContent =
+    (stale ? "Cached · checking for updates" : "Updated") +
+    " · " +
+    new Date(last).toLocaleString("en-GB", { timeZone: "Europe/Helsinki" }) +
+    " Helsinki";
+  $("#issues").innerHTML = data.issues.length
+    ? "<summary>Schedule notes (" +
+      data.issues.length +
+      ")</summary>" +
+      data.issues.map((x) => "<p>" + esc(x) + "</p>").join("")
+    : "";
+  render(true);
+  if (!modal.open) detail();
+}
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try {
+    const res = await fetch(feed, {
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!res.ok) throw Error(res.status);
+    const text = await res.text(),
+      model = parse(text),
+      stamp = Date.now();
+    show(model, stamp, false);
+    write("cache", { text, stamp });
+  } catch (err) {
+    console.warn(err);
+    $("#status").textContent = last
+      ? "Offline or refresh failed · Last updated " +
+        new Date(last).toLocaleString("en-GB", {
+          timeZone: "Europe/Helsinki",
+        }) +
+        " Helsinki"
+      : "Programme unavailable · Retry refresh";
+    if (!data) out.textContent = "Unable to load schedule.";
+  } finally {
+    busy = false;
+  }
+}
+$("#refresh").onclick = refresh;
+const cache = read("cache");
+if (cache)
+  try {
+    show(parse(cache.text), cache.stamp, true);
+  } catch {}
+refresh();
+setInterval(refresh, 300000);
+window.addEventListener("online", refresh);
+if (display)
+  setInterval(() => {
+    if (data) screenView();
+  }, 5000);
+
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js").catch(console.warn);

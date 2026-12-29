@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Programme · Winter Satellite Workshop 2027</title>
+  <link rel="stylesheet" href="style.css" /><link rel="icon" href="data:," />
+  <header>
+    <img class="brand" src="https://spaceworkshop.fi/assets/imgs/logo-light.png" alt="Winter Satellite Workshop" />
+    <div>19–21 January 2027<br />Helsinki time</div>
+  </header>
+  <main>
+    <nav aria-label="Programme views"></nav>
+    <div id="filters"></div>
+    <section id="results">Loading programme…</section>
+    <footer>
+      <span id="status" role="status"></span>
+      <button id="refresh">Refresh</button>
+      <details id="issues"></details>
+    </footer>
+  </main>
+  <dialog aria-labelledby="heading">
+    <form method="dialog"><button>Close ×</button></form>
+    <div id="detail"></div>
+  </dialog>
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</html>
