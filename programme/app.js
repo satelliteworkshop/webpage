@@ -730,32 +730,54 @@ modal.onclose = () => {
   if (location.hash)
     history.replaceState(null, "", location.pathname + location.search);
 };
+const mapDialog = document.createElement("dialog");
+mapDialog.className = "venue";
+mapDialog.setAttribute("aria-labelledby", "mapTitle");
+document.body.append(mapDialog);
+function showPlan(id) {
+  const point = Object.hasOwn(plans, id) ? plans[id] : null;
+  const [x, y, floor, note] = point || [];
+  const pin = point
+    ? '<span class="pin" aria-hidden="true" style="left:' +
+      (100 * x) / 807 +
+      "%;top:" +
+      (100 * y) / 926 +
+      '%"></span>'
+    : "";
+  mapDialog.innerHTML =
+    '<form method="dialog"><button>Close ×</button></form><h2 id="mapTitle">' +
+    esc(hallName(id)) +
+    "</h2>" +
+    "<div>Messukeskus" +
+    (point ? " · Floor " + floor : " · Location not marked on this plan") +
+    "</div>" +
+    (note ? "<p>" + esc(note) + "</p>" : "") +
+    '<div class="mapTools"><button aria-pressed="false">Zoom in</button><a href="Floor_plan_2027.png" target="_blank" rel="noopener">Full image ↗</a></div>' +
+    '<div class="mapScroll" tabindex="0" aria-label="Venue floor plan"><div class="map"><img src="Floor_plan_2027.png" width="807" height="926" alt="Messukeskus floor plan. Level 2 above, level 1 below.">' +
+    pin +
+    "</div></div>";
+  const viewport = mapDialog.querySelector(".mapScroll"),
+    map = viewport.firstChild;
+  function center() {
+    viewport.scrollTo(
+      (point ? x / 807 : 0.5) * map.offsetWidth - viewport.clientWidth / 2,
+      (point ? y / 926 : 0.5) * map.offsetHeight - viewport.clientHeight / 2,
+    );
+  }
+  mapDialog.querySelector(".mapTools button").onclick = (e) => {
+    const zoom = map.classList.toggle("zoom");
+    e.currentTarget.textContent = zoom ? "Fit width" : "Zoom in";
+    e.currentTarget.setAttribute("aria-pressed", String(zoom));
+    center();
+  };
+  mapDialog.showModal();
+  center();
+}
 document.onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
-  if (d.hall) {
-    const p = Object.hasOwn(plans, d.hall) && plans[d.hall];
-    $("#detail").innerHTML =
-      '<h2 id="heading">' +
-      esc(hallName(d.hall)) +
-      "</h2>Messukeskus · " +
-      (p
-        ? "Floor " +
-          esc(p.floor) +
-          '<div class="map"><img alt="Floor plan" src="' +
-          esc(p.image) +
-          '"><b style="left:' +
-          p.x +
-          "%;top:" +
-          p.y +
-          '%">' +
-          esc(d.hall) +
-          "</b></div>"
-        : "Floor and room map unavailable. A verified venue plan is needed.");
-    modal.showModal();
-    return;
-  }
+  if (d.hall) return showPlan(d.hall);
   if (d.step)
     return (
       b.closest(".block")?.querySelector(".track") || $(".matrix")

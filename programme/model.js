@@ -22,7 +22,18 @@ const order = [
   "EXPO",
   "POP",
 ];
-const plans = {}; // hall ID -> {floor,image,x,y} in percent
+// Label centres in the original 807 × 926 image.
+const plans = {
+  "101AB": [524,750,1,"The plan labels 101A. The full 101AB area is not marked."],
+  "101D": [401,776,1],
+  "103B": [482,626,1],
+  "103A": [529,612,1],
+  "102": [611,722,1],
+  "215": [325,366,2],
+  "216": [488,382,2],
+  EXPO: [429,678,1],
+  POP: [362,822,1,"Marker shows POP-UP. The plan also labels a separate Stage near 101A."]
+};
 function csv(text) {
   let rows = [],
     row = [],

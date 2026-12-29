@@ -36,16 +36,7 @@ header {
   min-width: 0;
   text-align: left;
 }
-.map b {
-  display: grid;
-  place-items: center;
-  border: 1px solid;
-  border-radius: 50%;
-  width: 42px;
-  height: 42px;
-  color: var(--blue);
-  font-size: 25px;
-}
+
 em {
   color: var(--blue);
   font-style: normal;
@@ -256,11 +247,7 @@ dialog::backdrop {
 .map img {
   width: 100%;
 }
-.map b {
-  position: absolute;
-  background: white;
-  transform: translate(-50%, -50%);
-}
+
 .display {
   background: #071831;
   color: white;
@@ -813,4 +800,50 @@ body[data-weekday]:not([data-weekday=""]) {
   .expo section {
     --size: 86px;
   }
+}
+.venue {
+  width: min(94vw, 850px);
+  padding: 16px;
+}
+.venue h2 {
+  margin: 0 0 3px;
+  font-size: 20px;
+}
+.venue p {
+  margin: 6px 0;
+  color: #694109;
+}
+.mapTools {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 8px 0;
+  color: var(--blue);
+}
+.mapScroll {
+  max-height: 62dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.map img {
+  display: block;
+  height: auto;
+}
+.map.zoom {
+  width: max(160%, 807px);
+}
+.pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: clamp(28px, 6%, 60px);
+  aspect-ratio: 1;
+  border: 3px solid #d71c3a;
+  border-radius: 50%;
+  background: #ffbb0026;
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 7px #d71c3a33;
+  pointer-events: none;
 }
