@@ -312,12 +312,44 @@ dialog::backdrop {
 }
 .days {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-weight: bold;
+  gap: 8px;
+  width: min(100%, 660px);
 }
-.days [aria-pressed="true"] {
-  box-shadow: inset 0 -3px var(--blue);
+.days button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 8px;
+  min-height: 50px;
+  font-weight: 700;
+  background: #fff;
+  color: #123971;
+  border: 1px solid #9bb6db;
+  border-radius: 12px;
+}
+.days button span {
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #e9f1ff;
+}
+.days button[aria-pressed="true"] {
+  background: #102f6e;
+  color: white;
+  border-color: #102f6e;
+  box-shadow: 0 3px 7px #102f6e30;
+}
+.days button[aria-pressed="true"] span {
+  background: #ffffff29;
+}
+.days button:hover {
+  border-color: var(--blue);
+}
+.eventDate {
+  white-space: nowrap;
 }
 .block {
   margin-bottom: 18px;
@@ -482,7 +514,8 @@ dialog::backdrop {
     gap: 4px;
   }
   .days button {
-    flex: auto;
+    flex-direction: column;
+    gap: 3px;
     font-size: 12px;
     padding: 5px;
   }
@@ -689,8 +722,7 @@ body[data-weekday]:not([data-weekday=""]) {
   border: 0;
   min-width: 0;
 }
-.timebar [aria-pressed="true"],
-.days [aria-pressed="true"]:not([data-day=""]) {
+.timebar [aria-pressed="true"] {
   background: var(--day-ink, var(--blue));
   border-color: transparent;
   color: white;
@@ -846,4 +878,270 @@ body[data-weekday]:not([data-weekday=""]) {
     0 0 0 2px white,
     0 0 0 7px #d71c3a33;
   pointer-events: none;
+}
+
+@media (max-width: 410px) {
+  .days:has([data-day=""]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .days:has([data-day=""]) button {
+    flex-direction: row;
+    padding: 4px;
+    gap: 4px;
+  }
+  .days button span {
+    padding: 2px 4px;
+  }
+}
+.hallDirectory,
+.previewBar {
+  font-size: clamp(16px, 1.3vw, 24px);
+  max-width: 1150px;
+}
+.roomLinks,
+.previewBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.roomLinks a,
+.previewBar a {
+  padding: 10px 14px;
+  border: 1px solid #547395;
+  border-radius: 8px;
+  color: #c8e5ff;
+}
+.roomLinks [aria-current] {
+  background: #c8e5ff;
+  color: #071831;
+}
+.previewBar {
+  color: #ffdc91;
+  margin-bottom: 18px;
+}
+.hallDirectory h3 {
+  margin: 22px 0 4px;
+  color: #a7d6ff;
+}
+.sessionChoice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #324a64;
+}
+.sessionChoice a {
+  padding: 12px 0;
+}
+.sessionChoice a:first-child {
+  flex: 1;
+}
+.sessionChoice a:last-child,
+.sessionChoice time {
+  color: #a7d6ff;
+  font-size: 0.9em;
+}
+.sessionChoice time {
+  display: inline-block;
+  min-width: 8em;
+  font-variant-numeric: tabular-nums;
+}
+.display a:hover,
+.display a:focus-visible {
+  background: #234e78;
+  color: white;
+  text-decoration: underline;
+}
+@media (max-width: 620px) {
+  .sessionChoice time {
+    display: block;
+  }
+  .roomLinks a {
+    padding: 10px 8px;
+  }
+}
+.display {
+  background: white;
+  color: #101941;
+  --gallery: clamp(72px, 10vh, 124px);
+  font-size: clamp(16px, 1.35vw, 32px);
+}
+.display header {
+  display: flex;
+  padding: 1.4vh 3vw;
+  background: #0b0c40;
+  border: 0;
+}
+.display .brand {
+  width: clamp(135px, 16vw, 330px);
+}
+.display header .hall {
+  font-size: clamp(24px, 2.6vw, 62px);
+  color: white;
+  line-height: 1.1;
+}
+.liveClock {
+  display: grid;
+  line-height: 1.15;
+  text-align: right;
+}
+.liveClock time {
+  font-size: clamp(23px, 2.35vw, 64px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+.liveClock span {
+  font-size: clamp(12px, 1vw, 25px);
+  color: #bfdaff;
+}
+.display main {
+  max-width: none;
+  margin: 0 auto;
+  padding: 2vh 0 calc(var(--gallery) + 10px);
+}
+.display .sessionMeta {
+  font-weight: bold;
+  color: #2459ac;
+  letter-spacing: 0.02em;
+}
+.display h1 {
+  font-size: clamp(26px, 2.35vw, 62px);
+  margin: 0.5vh 0 2vh;
+}
+.hallSchedule {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+.hallSchedule th {
+  background: #e8eef9;
+  color: #344872;
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.hallSchedule th,
+.hallSchedule td {
+  padding: 1.15vh 1vw;
+  border-bottom: 1px solid #d5deef;
+}
+.hallSchedule th:first-child {
+  width: 15%;
+}
+.hallSchedule th:last-child {
+  width: 23%;
+}
+.hallSchedule td:first-child,
+.hallSchedule td:nth-child(2) {
+  font-weight: bold;
+}
+.hallSchedule td:first-child {
+  font-variant-numeric: tabular-nums;
+}
+.hallSchedule .onAir {
+  background: #e2f5ee;
+  color: #084b3e;
+}
+.onAir td:first-child {
+  box-shadow: inset 5px 0 #008463;
+}
+.upcoming {
+  display: flex;
+  gap: 2vw;
+  margin-top: 1.3vh;
+  font-size: 0.88em;
+  color: #3a5074;
+}
+.display small,
+.display footer {
+  color: #536582;
+  font-size: clamp(12px, 0.85vw, 21px);
+  margin: 1vh 0 0;
+}
+.display footer {
+  margin: 0;
+}
+.previewBar,
+.sessionChoice time,
+.sessionChoice a:last-child,
+.hallDirectory h3,
+.roomLinks a,
+.previewBar a {
+  color: #16478c;
+}
+.previewBar {
+  font-size: clamp(13px, 1vw, 20px);
+  margin: 0 0 1vh;
+}
+.previewBar a {
+  padding: 4px 10px;
+}
+.sessionChoice {
+  border-color: #d5deef;
+}
+.partnerGallery {
+  height: var(--gallery);
+  position: fixed;
+  inset: auto 0 0;
+  overflow: hidden;
+  background: #0b0c40;
+  z-index: 5;
+}
+.partnerGallery > div,
+.partnerStrip {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  align-items: center;
+}
+.partnerGallery > div {
+  animation: partnerScroll linear infinite;
+}
+.partnerStrip img {
+  width: clamp(100px, 10vw, 235px);
+  height: 63%;
+  object-fit: contain;
+  margin: 0 2vw;
+}
+@keyframes partnerScroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .partnerGallery > div {
+    animation: none;
+  }
+  .partnerGallery {
+    overflow-x: auto;
+  }
+}
+@media (max-width: 680px) {
+  .display header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .display header .hall {
+    order: 3;
+    flex-basis: 100%;
+    text-align: left;
+    font-size: 21px;
+  }
+  .hallSchedule {
+    font-size: 14px;
+  }
+  .hallSchedule th:first-child {
+    width: 19%;
+  }
+  .hallSchedule th:last-child {
+    width: 26%;
+  }
+  .hallSchedule td,
+  .hallSchedule th {
+    padding: 9px 5px;
+  }
 }

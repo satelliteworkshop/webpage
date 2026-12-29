@@ -106,13 +106,20 @@ function row(t, compact = false, conflict = false) {
     "</article>"
   );
 }
-function card(s, conflict = false, expanded = true) {
+function card(
+  s,
+  conflict = false,
+  expanded = true,
+  showDate = view === 2 || view === 3,
+) {
   return (
     '<section class="card"><div class="cap">' +
     star(s) +
     (s.isBreak && !s.hall ? esc(s.eventType) : hall(s.hall)) +
     " · " +
-    (view === 3 ? dayLabel(s.day) + " " : "") +
+    (showDate
+      ? '<strong class="eventDate">' + dayLabel(s.day) + "</strong> · "
+      : "") +
     range(s) +
     "<h3>" +
     link(s) +
@@ -152,6 +159,22 @@ function select(id, label, values, current, format = (x) => x) {
     "</select></label>"
   );
 }
+function dayButtonLabel(d) {
+  if (!d) return "All days";
+  const date = new Date(d + "T12:00Z");
+  const format = (options) =>
+    date.toLocaleDateString("en-GB", {
+      timeZone: "Europe/Helsinki",
+      ...options,
+    });
+  return (
+    "<strong>" +
+    format({ weekday: "long" }) +
+    "</strong><span>" +
+    format({ day: "numeric", month: "short" }) +
+    "</span>"
+  );
+}
 function dayButtons(days, current, all = false) {
   return (
     '<div class="days" role="group" aria-label="Conference day">' +
@@ -163,7 +186,7 @@ function dayButtons(days, current, all = false) {
           '" aria-pressed="' +
           (current === d) +
           '">' +
-          (d ? dayLabel(d) : "All days") +
+          dayButtonLabel(d) +
           "</button>",
       )
       .join("") +
@@ -281,7 +304,9 @@ function programme(today) {
     const next =
       day === now.day &&
       rows.find((r) => r.start != null && r.start > now.minute);
-    slot = (current || next || rows[0]).key;
+    const lastBlock =
+      day === now.day && rows.filter((r) => r.start != null).at(-1);
+    slot = (current || next || lastBlock || rows[0]).key;
   }
   const offsets = new Map(
     [...out.querySelectorAll(".track")].map((el) => [
@@ -709,7 +734,7 @@ function detail() {
     (found
       .map((t) =>
         t.talks
-          ? dayLabel(t.day) + card(t)
+          ? card(t, false, true, true)
           : row(t) +
             "<p>" +
             range(t) +
@@ -831,21 +856,171 @@ $("#filters").oninput = (e) => {
   if (id === "query") query = value;
   render();
 };
-function screenView() {
-  const h = params.get("hall"),
-    { day, minute } = helsinki();
-  const today = data.sessions.filter(
-    (s) => !s.isBreak && s.hall === h && s.day === day && s.start != null,
+function hallUrl(h, id) {
+  return (
+    "?view=display&amp;hall=" +
+    encodeURIComponent(h) +
+    (id ? "&amp;preview=" + encodeURIComponent(id) : "")
   );
+}
+function hallDirectory(h, sessions) {
+  const rooms = order
+    .map(
+      (room) =>
+        '<a href="' +
+        hallUrl(room) +
+        '" ' +
+        (room === h ? 'aria-current="page"' : "") +
+        ">" +
+        esc(hallName(room)) +
+        "</a>",
+    )
+    .join("");
+  let date = "";
+  const links = sessions
+    .map((s) => {
+      const heading = date === s.day ? "" : "<h3>" + dayLabel(s.day) + "</h3>";
+      date = s.day;
+      return (
+        heading +
+        '<div class="sessionChoice"><a href="' +
+        hallUrl(h, s.id) +
+        '"><time>' +
+        range(s) +
+        "</time>" +
+        esc(s.title) +
+        '</a><a href="./#' +
+        encodeURIComponent(s.key) +
+        '" aria-label="Programme details for ' +
+        esc(s.title) +
+        '">Details ↗</a></div>'
+      );
+    })
+    .join("");
+  return (
+    '<section class="hallDirectory"><div class="roomLinks">' +
+    rooms +
+    "</div><p>Select a session to preview the hall display at its scheduled start.</p>" +
+    links +
+    "</section>"
+  );
+}
+function startHallHeader() {
+  const header = $("header");
+  header.lastElementChild.remove();
+  header.insertAdjacentHTML(
+    "beforeend",
+    hall(params.get("hall")) +
+      '<div class="liveClock"><time></time><span></span></div>',
+  );
+  const update = () => {
+    const now = helsinki();
+    $(".liveClock time").textContent =
+      time(now.minute) + ":" + pad(Math.floor(now.minute * 60 + 0.001) % 60);
+    $(".liveClock span").textContent = dayLabel(now.day) + " · Helsinki";
+  };
+  update();
+  setInterval(update, 1000);
+  loadPartners();
+}
+async function loadPartners() {
+  try {
+    const response = await fetch("../index.html", {
+      cache: "no-cache",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw Error(response.status);
+    const template = document.createElement("template");
+    template.innerHTML = await response.text();
+    const strip = document.createElement("div");
+    strip.className = "partnerStrip";
+    const logos = new Set();
+    for (const logo of template.content.querySelectorAll(
+      "section#sponsorlogos img[src]",
+    )) {
+      const url = new URL(logo.getAttribute("src"), response.url);
+      if (!/^https?:$/.test(url.protocol) || logos.has(url.href)) continue;
+      logos.add(url.href);
+      const img = new Image();
+      img.alt =
+        logo.alt && logo.alt !== "..."
+          ? logo.alt
+          : url.pathname.split("/").pop().split(".")[0];
+      img.src = url.href;
+      strip.append(img);
+    }
+    if (!strip.children.length) throw Error("No logos");
+    const gallery = document.createElement("aside");
+    gallery.className = "partnerGallery";
+    gallery.setAttribute("aria-label", "Sponsors and organisers");
+    const belt = document.createElement("div");
+    const copy = strip.cloneNode(true);
+    copy.setAttribute("aria-hidden", "true");
+    belt.append(strip, copy);
+    belt.style.animationDuration = logos.size * 2.6 + "s";
+    gallery.append(belt);
+    document.body.append(gallery);
+  } catch (error) {
+    console.warn(error);
+    setTimeout(loadPartners, 300000);
+  }
+}
+function scheduleTable(session, current, active, page) {
+  const list = session.talks;
+  if (!list.length)
+    return '<p class="emptyTalks">No individual presentations listed.</p>';
+  const pages = Math.ceil(list.length / 6);
+  const index = pages > 1 ? page % pages : 0;
+  const rows = list
+    .slice(index * 6, index * 6 + 6)
+    .map((t) => {
+      const live = current && active(t);
+      return (
+        '<tr class="' +
+        (live ? "onAir" : "") +
+        '"><td>' +
+        time(t.start) +
+        "</td><td>" +
+        esc(t.title) +
+        "</td><td>" +
+        esc(t.person || "Presenter TBC") +
+        "</td></tr>"
+      );
+    })
+    .join("");
+  return (
+    '<table class="hallSchedule"><thead><tr><th>Start</th><th>Topic' +
+    (pages > 1 ? " · " + (index + 1) + " / " + pages : "") +
+    "</th><th>Speaker</th></tr></thead><tbody>" +
+    rows +
+    "</tbody></table>"
+  );
+}
+
+let lastScreen = "";
+function screenView() {
+  const h = params.get("hall") || "";
+  const sessions = data.sessions.filter((s) => !s.isBreak && s.hall === h);
+  const preview = sessions.find((s) => s.id === params.get("preview"));
+  const { day, minute } = preview
+    ? { day: preview.day, minute: preview.start }
+    : helsinki();
+  const today = sessions.filter((s) => s.day === day && s.start != null);
   const active = (t) => t.start != null && t.start <= minute && minute < t.end;
-  const current = today.find(active),
+  const current = preview || today.find(active),
     next = today.filter((s) => s.start > minute);
-  const talks = today
-    .flatMap((s) => s.talks)
-    .filter((t) => t.start != null)
-    .sort(compare);
-  const now = talks.filter(active),
-    later = talks.find((t) => t.start > minute);
+  const shown = current || next[0];
+  const page = shown?.talks.length > 6 ? Math.floor(Date.now() / 15000) : 0;
+  const signature = JSON.stringify([
+    last,
+    h,
+    day,
+    time(minute),
+    preview?.id,
+    page,
+  ]);
+  if (signature === lastScreen) return;
+  lastScreen = signature;
   const state = !order.includes(h)
     ? "Unknown hall"
     : !today.length
@@ -856,44 +1031,42 @@ function screenView() {
           ? "Before opening"
           : "Break";
   out.innerHTML =
-    '<div class="clock">' +
-    hall(h) +
-    " · " +
+    (preview
+      ? '<div class="previewBar">Preview · Scheduled start <a href="' +
+        hallUrl(h) +
+        '">Return to hall</a><a href="./#' +
+        encodeURIComponent(preview.key) +
+        '">Session details ↗</a></div>'
+      : "") +
+    '<div class="sessionMeta">' +
     dayLabel(day) +
     " · " +
-    time(minute) +
-    " Helsinki</div><h2>" +
-    esc(current?.title || state) +
-    "</h2>" +
-    (now.length === 1
-      ? "<h1>" +
-        esc(now[0].title) +
-        "</h1>" +
-        esc(now[0].person) +
-        " · Ends " +
-        time(now[0].end)
-      : now.length
-        ? now.length + " concurrent presentations"
-        : current
-          ? "No scheduled talk at this time"
-          : "") +
-    (later
-      ? "<p>Next · " +
-        time(later.start) +
-        " " +
-        esc(later.title) +
-        " — " +
-        esc(later.person) +
-        "</p>"
-      : "") +
+    (current ? "Session" : state) +
+    (shown ? " · " + (current ? "" : "Up next ") + range(shown) : "") +
+    "</div>" +
+    "<h1>" +
+    esc(shown?.title || state) +
+    "</h1>" +
+    (shown ? scheduleTable(shown, current, active, page) : "") +
     next
-      .slice(0, 3)
-      .map((s) => "<div>" + range(s) + " · " + esc(s.title) + "</div>")
+      .filter((s) => s !== shown)
+      .slice(0, 2)
+      .map(
+        (s) =>
+          '<div class="upcoming"><b>' +
+          time(s.start) +
+          "</b>" +
+          esc(s.title) +
+          "</div>",
+      )
       .join("") +
-    "<small>Scheduled times · Live delays are not tracked</small>";
+    (!preview && (!today.length || !order.includes(h))
+      ? hallDirectory(h, sessions)
+      : "");
 }
 let last;
 function show(model, stamp, stale) {
+  const firstLoad = !data;
   data = model;
   last = stamp;
   $("#status").textContent =
@@ -909,6 +1082,22 @@ function show(model, stamp, stale) {
     : "";
   render(true);
   if (!modal.open) detail();
+  // Position the programme once. Refreshes must respect manual browsing.
+  if (firstLoad && !display && !location.hash && view === 0) {
+    const now = helsinki();
+    if (
+      day === now.day &&
+      model.sessions.some(
+        (s) =>
+          s.day === day &&
+          s.start != null &&
+          s.start <= now.minute &&
+          now.minute < s.end,
+      )
+    ) {
+      $(".toggle[aria-expanded=true]")?.scrollIntoView({ block: "start" });
+    }
+  }
 }
 async function refresh() {
   if (busy) return;
@@ -940,6 +1129,7 @@ async function refresh() {
   }
 }
 $("#refresh").onclick = refresh;
+if (display) startHallHeader();
 const cache = read("cache");
 if (cache)
   try {
@@ -947,6 +1137,7 @@ if (cache)
   } catch {}
 refresh();
 setInterval(refresh, 300000);
+if (display) setTimeout(() => location.reload(), 10 * 60 * 1000);
 window.addEventListener("online", refresh);
 if (display)
   setInterval(() => {
