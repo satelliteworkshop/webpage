@@ -530,7 +530,7 @@ body.on-side .wrap-sticky nav.navbar.bootsnav.sticked{
     }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1200px) {
     /* General Navbar
     =================================*/
     nav.navbar.bootsnav ul.nav .dropdown-menu .dropdown-menu{
@@ -1039,7 +1039,7 @@ body.on-side .wrap-sticky nav.navbar.bootsnav.sticked{
     }
 }
 
-@media (max-width: 992px) {
+@media (max-width: 1199.98px) {
     /* Navbar Responsive
     =================================*/
     nav.navbar.bootsnav .navbar-brand    {

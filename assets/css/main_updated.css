@@ -7040,3 +7040,29 @@ div[class*=col-].media-left {
         transition: none;
     }
 }
+
+/* Mobile navigation colours */
+@media (max-width: 1199.98px) {
+
+    nav.navbar.bootsnav,
+    nav.navbar.bootsnav .navbar-collapse,
+    nav.navbar.bootsnav .dropdown-menu,
+    nav.navbar.bootsnav .sub-menu {
+        background-color: #ffffff !important;
+    }
+
+    /* Menu text and hamburger icon */
+    nav.navbar.bootsnav .navbar-collapse a,
+    nav.navbar.bootsnav .navbar-toggle {
+        color: #173652 !important;
+    }
+
+    /* Hover, focus and selected items */
+    nav.navbar.bootsnav .navbar-collapse a:hover,
+    nav.navbar.bootsnav .navbar-collapse a:focus,
+    nav.navbar.bootsnav .navbar-collapse li.active > a,
+    nav.navbar.bootsnav .navbar-collapse li.on > a {
+        background-color: #173652 !important;
+        color: #ffffff !important;
+    }
+}
