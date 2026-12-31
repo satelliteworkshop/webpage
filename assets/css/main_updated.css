@@ -7066,3 +7066,10 @@ div[class*=col-].media-left {
         color: #ffffff !important;
     }
 }
+
+@media (max-width: 1199.98px) {
+    nav.navbar.bootsnav .navbar-collapse ul.nav > li > a {
+        padding-left: 25px !important;
+        padding-right: 25px !important;
+    }
+}
